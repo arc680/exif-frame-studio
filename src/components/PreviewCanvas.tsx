@@ -1,0 +1,132 @@
+import { Grid3X3 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ExportSettings, PhotoItem } from '../types';
+import { calculateCanvasDimensions, renderFramedCanvas } from '../utils/canvasRenderer';
+
+interface PreviewCanvasProps {
+  photo: PhotoItem;
+  exportSettings: ExportSettings;
+}
+
+export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [isRendering, setIsRendering] = useState(false);
+  const [fontsVersion, setFontsVersion] = useState(0);
+  const [showGridGuide, setShowGridGuide] = useState(false);
+
+  // Google Fonts のロード完了時に再描画をトリガーする
+  useEffect(() => {
+    let active = true;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (active) setFontsVersion((v) => v + 1);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const exportDims = useMemo(
+    () =>
+      calculateCanvasDimensions(
+        photo.width,
+        photo.height,
+        photo.frameSettings,
+        exportSettings.targetWidth,
+      ),
+    [photo.width, photo.height, photo.frameSettings, exportSettings.targetWidth],
+  );
+
+  const isFourByFive =
+    photo.frameSettings.layout !== 'overlay' && exportDims.effectiveRatio === '4:5';
+
+  useEffect(() => {
+    let cancelled = false;
+    const img = new Image();
+    img.src = photo.previewUrl;
+
+    const draw = async () => {
+      const canvas = canvasRef.current;
+      if (!canvas || cancelled) return;
+      setIsRendering(true);
+      try {
+        await renderFramedCanvas(canvas, img, photo.exif, photo.frameSettings, {
+          targetWidth: 1080,
+          outputSharpen: exportSettings.outputSharpen,
+          showGridSafeZoneGuide: showGridGuide,
+        });
+      } catch (err) {
+        console.error('Preview render failed:', err);
+      } finally {
+        if (!cancelled) setIsRendering(false);
+      }
+    };
+
+    if (img.complete && img.naturalWidth > 0) {
+      draw();
+    } else {
+      img.onload = () => {
+        draw();
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      img.onload = null;
+    };
+  }, [
+    photo.id,
+    photo.previewUrl,
+    photo.exif,
+    photo.frameSettings,
+    exportSettings.outputSharpen,
+    showGridGuide,
+    fontsVersion,
+  ]);
+
+  const ratioBadge =
+    photo.frameSettings.layout === 'overlay'
+      ? 'Original（枠なし）'
+      : exportDims.effectiveRatio === 'original'
+        ? 'Original'
+        : exportDims.effectiveRatio;
+
+  return (
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950 p-3 sm:p-5">
+      <div className="relative flex h-full w-full items-center justify-center">
+        <canvas
+          ref={canvasRef}
+          className="max-h-full max-w-full rounded-sm object-contain shadow-2xl ring-1 ring-white/10"
+        />
+      </div>
+
+      {/* 出力サイズ・比率バッジ */}
+      <div className="pointer-events-none absolute bottom-2 left-3 flex items-center gap-1.5 rounded-full bg-zinc-900/85 px-2.5 py-1 text-[10px] font-medium text-zinc-300 backdrop-blur-sm ring-1 ring-white/10">
+        <span>{ratioBadge}</span>
+        <span className="text-zinc-600">•</span>
+        <span>
+          {exportDims.width} × {exportDims.height} px
+        </span>
+        {isRendering && <span className="ml-1 text-zinc-400">更新中…</span>}
+      </div>
+
+      {/* 4:5時のみ 3:4プロフィールグリッド切り抜きガイド切替 */}
+      {isFourByFive && (
+        <button
+          type="button"
+          onClick={() => setShowGridGuide((prev) => !prev)}
+          title="プロフィール画面（3:4グリッド）での左右トリミング位置をプレビュー表示"
+          className={`absolute right-3 bottom-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium backdrop-blur-sm ring-1 transition ${
+            showGridGuide
+              ? 'bg-amber-500/20 text-amber-200 ring-amber-400/50'
+              : 'bg-zinc-900/85 text-zinc-400 ring-white/10 hover:text-zinc-200'
+          }`}
+        >
+          <Grid3X3 className="h-3 w-3" />
+          <span>3:4グリッド枠</span>
+        </button>
+      )}
+    </div>
+  );
+}
