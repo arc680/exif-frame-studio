@@ -9,7 +9,8 @@ describe('canvas dimensions and export filenames', () => {
     expect(PADDING_MIN).toBe(5);
     expect(PADDING_MAX).toBe(10);
     expect(DEFAULT_FRAME_SETTINGS.aspectRatio).toBe('4:5');
-    expect(DEFAULT_FRAME_SETTINGS.paddingPercent).toBe(7);
+    expect(DEFAULT_FRAME_SETTINGS.layout).toBe('minimal');
+    expect(DEFAULT_FRAME_SETTINGS.paddingPercent).toBe(5);
     expect(DEFAULT_FRAME_SETTINGS.dropShadow).toBe(false);
   });
 

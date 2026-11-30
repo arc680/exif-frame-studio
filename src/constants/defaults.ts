@@ -18,10 +18,10 @@ export const STORAGE_KEY = 'exif-frame-studio:settings:v1';
 
 export const DEFAULT_FRAME_SETTINGS: FrameSettings = {
   aspectRatio: '4:5',
-  layout: 'classic',
+  layout: 'minimal',
   theme: 'light',
   overlayPosition: 'bottom-right',
-  paddingPercent: 7,
+  paddingPercent: 5,
   dropShadow: false,
   fontFamily: 'sans',
   showCameraLens: true,
