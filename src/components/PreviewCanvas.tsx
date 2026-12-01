@@ -6,9 +6,14 @@ import { calculateCanvasDimensions, renderFramedCanvas } from '../utils/canvasRe
 interface PreviewCanvasProps {
   photo: PhotoItem;
   exportSettings: ExportSettings;
+  batchAutoAspectRatio: number;
 }
 
-export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
+export function PreviewCanvas({
+  photo,
+  exportSettings,
+  batchAutoAspectRatio,
+}: PreviewCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isRendering, setIsRendering] = useState(false);
   const [fontsVersion, setFontsVersion] = useState(0);
@@ -34,12 +39,22 @@ export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
         photo.height,
         photo.frameSettings,
         exportSettings.targetWidth,
+        batchAutoAspectRatio,
       ),
-    [photo.width, photo.height, photo.frameSettings, exportSettings.targetWidth],
+    [
+      photo.width,
+      photo.height,
+      photo.frameSettings,
+      exportSettings.targetWidth,
+      batchAutoAspectRatio,
+    ],
   );
 
   const isFourByFive =
-    photo.frameSettings.layout !== 'overlay' && exportDims.effectiveRatio === '4:5';
+    photo.frameSettings.layout !== 'overlay' &&
+    (exportDims.effectiveRatio === '4:5' ||
+      (exportDims.effectiveRatio === 'auto' &&
+        Math.abs(exportDims.width / exportDims.height - 4 / 5) < 0.005));
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +69,7 @@ export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
         await renderFramedCanvas(canvas, img, photo.exif, photo.frameSettings, {
           targetWidth: 1080,
           outputSharpen: exportSettings.outputSharpen,
+          batchAutoAspectRatio,
           showGridSafeZoneGuide: showGridGuide,
         });
       } catch (err) {
@@ -81,6 +97,7 @@ export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
     photo.exif,
     photo.frameSettings,
     exportSettings.outputSharpen,
+    batchAutoAspectRatio,
     showGridGuide,
     fontsVersion,
   ]);
@@ -88,9 +105,13 @@ export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
   const ratioBadge =
     photo.frameSettings.layout === 'overlay'
       ? 'Original（枠なし）'
-      : exportDims.effectiveRatio === 'original'
-        ? 'Original'
-        : exportDims.effectiveRatio;
+      : photo.frameSettings.layout === 'mixed'
+        ? exportDims.effectiveRatio === 'auto'
+          ? '擬似Mixed（自動）'
+          : `擬似Mixed（${exportDims.effectiveRatio}）`
+        : exportDims.effectiveRatio === 'original'
+          ? 'Original'
+          : exportDims.effectiveRatio;
 
   return (
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950 p-3 sm:p-5">

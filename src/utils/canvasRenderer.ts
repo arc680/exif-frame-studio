@@ -1,10 +1,17 @@
-import { ASPECT_RATIO_OPTIONS, FONT_STACKS } from '../constants/defaults';
-import type { AspectRatio, ExifData, FrameSettings } from '../types';
+import {
+  ASPECT_RATIO_OPTIONS,
+  FONT_STACKS,
+  MIXED_AUTO_MIN_RATIO,
+  MIXED_BACKGROUND_HEX,
+} from '../constants/defaults';
+import type { EffectiveAspectRatio, ExifData, FrameSettings } from '../types';
 import { formatShiftedDateTime } from './exif';
 
 export interface CanvasRenderOptions {
   targetWidth: number;
   outputSharpen?: boolean;
+  /** 擬似Mixedモード（自動最適化）で使用するバッチ統一アスペクト比 */
+  batchAutoAspectRatio?: number;
   /** プレビュー専用：4:5選択時に3:4プロフィールグリッドでの左右クロップ位置を示すガイドを表示 */
   showGridSafeZoneGuide?: boolean;
 }
@@ -12,13 +19,90 @@ export interface CanvasRenderOptions {
 export interface CanvasDimensions {
   width: number;
   height: number;
-  effectiveRatio: AspectRatio;
+  effectiveRatio: EffectiveAspectRatio;
+}
+
+export interface ImagePlacementRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 const MAX_CANVAS_HEIGHT = 4096;
 
-export function getEffectiveAspectRatio(settings: FrameSettings): AspectRatio {
-  return settings.layout === 'overlay' ? 'original' : settings.aspectRatio;
+/**
+ * ブラウザ出力を sRGB 色空間に統一して 2D コンテキストを取得する。
+ */
+export function getSrgb2DContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+  try {
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+    if (ctx) return ctx;
+  } catch {
+    // colorSpace オプション非対応ブラウザ向けフォールバック
+  }
+  return canvas.getContext('2d');
+}
+
+/**
+ * バッチ内の画像群から「最も縦長のアスペクト比（上限 4:5 = 0.8）」を算出する。
+ */
+export function calculateBatchAutoAspectRatio(
+  photos: ReadonlyArray<{ width: number; height: number }>,
+): number {
+  if (photos.length === 0) return MIXED_AUTO_MIN_RATIO;
+  let minRatio = Infinity;
+  for (const photo of photos) {
+    const ratio = Math.max(1, photo.width) / Math.max(1, photo.height);
+    if (ratio < minRatio) {
+      minRatio = ratio;
+    }
+  }
+  return Math.max(MIXED_AUTO_MIN_RATIO, minRatio);
+}
+
+/**
+ * 擬似Mixedモードにおける画像の配置矩形を計算する。
+ * 横写真・正方形・キャンバス比率以上の画像は左右余白 0px の横幅フルフィット、
+ * キャンバスよりさらに縦長な画像はクロップを防ぐため高さ基準で中央配置する。
+ */
+export function calculateMixedImagePlacement(
+  srcW: number,
+  srcH: number,
+  canvasW: number,
+  canvasH: number,
+): ImagePlacementRect {
+  const safeSrcW = Math.max(1, srcW);
+  const safeSrcH = Math.max(1, srcH);
+  const safeCanvasW = Math.max(1, canvasW);
+  const safeCanvasH = Math.max(1, canvasH);
+
+  const imgRatio = safeSrcW / safeSrcH;
+  const canvasRatio = safeCanvasW / safeCanvasH;
+
+  if (imgRatio >= canvasRatio) {
+    const height = Math.min(safeCanvasH, Math.max(1, Math.round(safeCanvasW / imgRatio)));
+    return {
+      x: 0,
+      y: Math.round((safeCanvasH - height) / 2),
+      width: safeCanvasW,
+      height,
+    };
+  }
+
+  const width = Math.min(safeCanvasW, Math.max(1, Math.round(safeCanvasH * imgRatio)));
+  return {
+    x: Math.round((safeCanvasW - width) / 2),
+    y: 0,
+    width,
+    height: safeCanvasH,
+  };
+}
+
+export function getEffectiveAspectRatio(settings: FrameSettings): EffectiveAspectRatio {
+  if (settings.layout === 'overlay') return 'original';
+  if (settings.layout === 'mixed') return settings.mixedAspectRatio;
+  return settings.aspectRatio;
 }
 
 export function calculateCanvasDimensions(
@@ -26,10 +110,25 @@ export function calculateCanvasDimensions(
   imgH: number,
   settings: FrameSettings,
   targetWidth: number,
+  batchAutoAspectRatio?: number,
 ): CanvasDimensions {
   const effectiveRatio = getEffectiveAspectRatio(settings);
   const safeImgW = Math.max(1, imgW);
   const safeImgH = Math.max(1, imgH);
+
+  if (effectiveRatio === 'auto') {
+    const ratio =
+      typeof batchAutoAspectRatio === 'number' &&
+      Number.isFinite(batchAutoAspectRatio) &&
+      batchAutoAspectRatio > 0
+        ? Math.max(MIXED_AUTO_MIN_RATIO, batchAutoAspectRatio)
+        : Math.max(MIXED_AUTO_MIN_RATIO, safeImgW / safeImgH);
+    return {
+      width: targetWidth,
+      height: Math.min(MAX_CANVAS_HEIGHT, Math.max(1, Math.round(targetWidth / ratio))),
+      effectiveRatio: 'auto',
+    };
+  }
 
   if (effectiveRatio !== 'original') {
     const option = ASPECT_RATIO_OPTIONS.find((opt) => opt.value === effectiveRatio);
@@ -58,7 +157,9 @@ export function calculateCanvasDimensions(
   const bottomPad =
     settings.layout === 'classic'
       ? Math.max(Math.round(sidePad * 2.1), Math.round(targetWidth * 0.13))
-      : Math.max(sidePad, Math.round(targetWidth * 0.085));
+      : settings.frameShowExif
+        ? Math.max(sidePad, Math.round(targetWidth * 0.085))
+        : sidePad;
 
   return {
     width: targetWidth,
@@ -103,7 +204,7 @@ export function drawImageStepped(
       const stepCanvas = document.createElement('canvas');
       stepCanvas.width = nextW;
       stepCanvas.height = nextH;
-      const stepCtx = stepCanvas.getContext('2d');
+      const stepCtx = getSrgb2DContext(stepCanvas);
       if (!stepCtx) break;
 
       stepCtx.imageSmoothingEnabled = true;
@@ -209,7 +310,13 @@ interface TextLines {
   overlayLines: string[];
 }
 
-function buildExifTextLines(exif: ExifData, settings: FrameSettings): TextLines {
+export function buildExifTextLines(exif: ExifData, settings: FrameSettings): TextLines {
+  const isExifEnabled =
+    settings.layout === 'mixed' ? settings.mixedShowExif : settings.frameShowExif;
+  if (!isExifEnabled) {
+    return { primaryLine: '', secondaryLine: '', overlayLines: [] };
+  }
+
   const cameraParts: string[] = [];
   if (settings.showCameraLens) {
     if (exif.makeModel) cameraParts.push(exif.makeModel);
@@ -293,12 +400,18 @@ export async function renderFramedCanvas(
   }
 
   const { width: srcW, height: srcH } = getSourceDimensions(source);
-  const dims = calculateCanvasDimensions(srcW, srcH, frameSettings, options.targetWidth);
+  const dims = calculateCanvasDimensions(
+    srcW,
+    srcH,
+    frameSettings,
+    options.targetWidth,
+    options.batchAutoAspectRatio,
+  );
 
   canvas.width = dims.width;
   canvas.height = dims.height;
 
-  const ctx = canvas.getContext('2d');
+  const ctx = getSrgb2DContext(canvas);
   if (!ctx) {
     throw new Error('Canvas 2Dコンテキストを取得できませんでした');
   }
@@ -324,6 +437,37 @@ export async function renderFramedCanvas(
     return dims;
   }
 
+  const isFourByFiveCanvas =
+    dims.effectiveRatio === '4:5' ||
+    (dims.effectiveRatio === 'auto' && Math.abs(dims.width / dims.height - 4 / 5) < 0.005);
+
+  if (frameSettings.layout === 'mixed') {
+    drawMixedLayout(
+      ctx,
+      source,
+      srcW,
+      srcH,
+      dims.width,
+      dims.height,
+      scaleFactor,
+      fontStack,
+      frameSettings,
+      lines,
+      Boolean(options.outputSharpen),
+    );
+
+    if (options.showGridSafeZoneGuide && isFourByFiveCanvas) {
+      drawGridSafeZoneGuide(
+        ctx,
+        dims.width,
+        dims.height,
+        scaleFactor,
+        frameSettings.mixedBackground === 'black' ? 'dark' : 'light',
+      );
+    }
+    return dims;
+  }
+
   drawFramedLayout(
     ctx,
     source,
@@ -338,7 +482,7 @@ export async function renderFramedCanvas(
     Boolean(options.outputSharpen),
   );
 
-  if (options.showGridSafeZoneGuide && dims.effectiveRatio === '4:5') {
+  if (options.showGridSafeZoneGuide && isFourByFiveCanvas) {
     drawGridSafeZoneGuide(ctx, dims.width, dims.height, scaleFactor, frameSettings.theme);
   }
 
@@ -438,10 +582,34 @@ function drawFramedLayout(
   const footerCenterY = footerTop + (canvasH - footerTop) / 2;
   const maxTextWidth = Math.max(120, canvasW - Math.max(sidePad * 2, Math.round(72 * scale)));
 
-  const basePrimarySize =
-    settings.layout === 'classic' ? Math.round(23 * scale) : Math.round(19 * scale);
-  const baseSecondarySize =
-    settings.layout === 'classic' ? Math.round(18 * scale) : Math.round(16 * scale);
+  drawCenteredFooterExifText(
+    ctx,
+    canvasW,
+    footerCenterY,
+    maxTextWidth,
+    scale,
+    fontStack,
+    lines,
+    primaryColor,
+    secondaryColor,
+    settings.layout === 'classic',
+  );
+}
+
+function drawCenteredFooterExifText(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  centerY: number,
+  maxTextWidth: number,
+  scale: number,
+  fontStack: string,
+  lines: TextLines,
+  primaryColor: string,
+  secondaryColor: string,
+  useClassicSizes: boolean,
+): void {
+  const basePrimarySize = useClassicSizes ? Math.round(23 * scale) : Math.round(19 * scale);
+  const baseSecondarySize = useClassicSizes ? Math.round(18 * scale) : Math.round(16 * scale);
   const minPrimarySize = Math.round(12 * scale);
   const minSecondarySize = Math.round(11 * scale);
 
@@ -470,8 +638,8 @@ function drawFramedLayout(
       fontStack,
     );
 
-    const pY = footerCenterY - (sSize + gap) * 0.36;
-    const sY = footerCenterY + (pSize + gap) * 0.42;
+    const pY = centerY - (sSize + gap) * 0.36;
+    const sY = centerY + (pSize + gap) * 0.42;
 
     ctx.font = `600 ${pSize}px ${fontStack}`;
     ctx.fillStyle = primaryColor;
@@ -494,9 +662,88 @@ function drawFramedLayout(
     );
     ctx.font = `${isPrimaryOnly ? '600' : '400'} ${size}px ${fontStack}`;
     ctx.fillStyle = isPrimaryOnly ? primaryColor : secondaryColor;
-    ctx.fillText(singleLine, canvasW / 2, footerCenterY);
+    ctx.fillText(singleLine, canvasW / 2, centerY);
   }
 
+  ctx.restore();
+}
+
+function drawMixedLayout(
+  ctx: CanvasRenderingContext2D,
+  source: ImageBitmap | HTMLImageElement,
+  srcW: number,
+  srcH: number,
+  canvasW: number,
+  canvasH: number,
+  scale: number,
+  fontStack: string,
+  settings: FrameSettings,
+  lines: TextLines,
+  outputSharpen: boolean,
+): void {
+  const isBlackBg = settings.mixedBackground === 'black';
+  ctx.fillStyle = MIXED_BACKGROUND_HEX[settings.mixedBackground];
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  const rect = calculateMixedImagePlacement(srcW, srcH, canvasW, canvasH);
+  drawImageStepped(ctx, source, srcW, srcH, rect.x, rect.y, rect.width, rect.height);
+
+  if (outputSharpen) {
+    applyUnsharpMask(ctx, rect.x, rect.y, rect.width, rect.height, 0.24);
+  }
+
+  const hasText = Boolean(lines.primaryLine || lines.secondaryLine);
+  if (!settings.mixedShowExif || !hasText) return;
+
+  const bottomSpace = canvasH - (rect.y + rect.height);
+  const maxTextWidth = Math.max(120, canvasW - Math.round(72 * scale));
+
+  if (bottomSpace >= Math.round(72 * scale)) {
+    const centerY = rect.y + rect.height + bottomSpace / 2;
+    const primaryColor = isBlackBg ? '#F4F4F5' : '#18181B';
+    const secondaryColor = isBlackBg ? '#A1A1AA' : '#71717A';
+    drawCenteredFooterExifText(
+      ctx,
+      canvasW,
+      centerY,
+      maxTextWidth,
+      scale,
+      fontStack,
+      lines,
+      primaryColor,
+      secondaryColor,
+      false,
+    );
+    return;
+  }
+
+  // 下部余白が狭い／ない場合は画像下端に控えめなグラデーション帯を重ねて中央配置
+  const gradHeight = Math.round(Math.min(canvasH * 0.2, 140 * scale));
+  ctx.save();
+  const grad = ctx.createLinearGradient(0, canvasH - gradHeight, 0, canvasH);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, canvasH - gradHeight, canvasW, gradHeight);
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = Math.round(8 * scale);
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = Math.round(2 * scale);
+
+  const overlayCenterY = canvasH - Math.round(42 * scale);
+  drawCenteredFooterExifText(
+    ctx,
+    canvasW,
+    overlayCenterY,
+    maxTextWidth,
+    scale,
+    fontStack,
+    lines,
+    'rgba(255, 255, 255, 0.96)',
+    'rgba(255, 255, 255, 0.84)',
+    false,
+  );
   ctx.restore();
 }
 

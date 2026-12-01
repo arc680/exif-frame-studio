@@ -1,11 +1,12 @@
 import { Loader2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ControlPanel } from './components/ControlPanel';
 import { DropZone } from './components/DropZone';
 import { Header } from './components/Header';
 import { PreviewCanvas } from './components/PreviewCanvas';
 import { ThumbnailStrip } from './components/ThumbnailStrip';
 import { usePhotoStudio } from './hooks/usePhotoStudio';
+import { calculateBatchAutoAspectRatio } from './utils/canvasRenderer';
 
 export function App() {
   const {
@@ -21,14 +22,19 @@ export function App() {
     removePhoto,
     clearAllPhotos,
     movePhoto,
+    switchLayoutMode,
     updateSelectedFrameSettings,
-    applyFrameSettingsToAll,
     updateSelectedExif,
     applyTimezoneOffsetToAll,
     updateExportSettings,
   } = usePhotoStudio();
 
   const [isWindowDragging, setIsWindowDragging] = useState(false);
+
+  const batchAutoAspectRatio = useMemo(
+    () => calculateBatchAutoAspectRatio(photos),
+    [photos],
+  );
 
   return (
     <div
@@ -79,7 +85,11 @@ export function App() {
         <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {/* 左/上部：プレビュー + サムネイルストリップ */}
           <div className="flex min-h-0 flex-1 flex-col">
-            <PreviewCanvas photo={selectedPhoto} exportSettings={exportSettings} />
+            <PreviewCanvas
+              photo={selectedPhoto}
+              exportSettings={exportSettings}
+              batchAutoAspectRatio={batchAutoAspectRatio}
+            />
             <ThumbnailStrip
               photos={photos}
               selectedId={selectedId}
@@ -95,8 +105,9 @@ export function App() {
             photo={selectedPhoto}
             photos={photos}
             exportSettings={exportSettings}
+            batchAutoAspectRatio={batchAutoAspectRatio}
+            onSwitchLayoutMode={switchLayoutMode}
             onUpdateFrameSettings={updateSelectedFrameSettings}
-            onApplyFrameToAll={applyFrameSettingsToAll}
             onUpdateExif={updateSelectedExif}
             onApplyTimezoneToAll={applyTimezoneOffsetToAll}
             onUpdateExportSettings={updateExportSettings}

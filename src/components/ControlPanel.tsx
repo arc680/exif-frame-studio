@@ -11,8 +11,9 @@ interface ControlPanelProps {
   photo: PhotoItem;
   photos: PhotoItem[];
   exportSettings: ExportSettings;
+  batchAutoAspectRatio: number;
+  onSwitchLayoutMode: (mode: 'frame' | 'mixed') => void;
   onUpdateFrameSettings: (patch: Partial<FrameSettings>) => void;
-  onApplyFrameToAll: () => void;
   onUpdateExif: (patch: Partial<ExifData>) => void;
   onApplyTimezoneToAll: (offsetMinutes: number) => void;
   onUpdateExportSettings: (patch: Partial<ExportSettings>) => void;
@@ -28,8 +29,9 @@ export function ControlPanel({
   photo,
   photos,
   exportSettings,
+  batchAutoAspectRatio,
+  onSwitchLayoutMode,
   onUpdateFrameSettings,
-  onApplyFrameToAll,
   onUpdateExif,
   onApplyTimezoneToAll,
   onUpdateExportSettings,
@@ -64,10 +66,12 @@ export function ControlPanel({
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5 sm:px-4">
         {activeTab === 'frame' && (
           <FrameTab
+            photo={photo}
             settings={photo.frameSettings}
             photoCount={photos.length}
+            batchAutoAspectRatio={batchAutoAspectRatio}
+            onSwitchLayoutMode={onSwitchLayoutMode}
             onChange={onUpdateFrameSettings}
-            onApplyToAll={onApplyFrameToAll}
           />
         )}
         {activeTab === 'exif' && (
@@ -84,6 +88,7 @@ export function ControlPanel({
             photo={photo}
             photos={photos}
             exportSettings={exportSettings}
+            batchAutoAspectRatio={batchAutoAspectRatio}
             onChange={onUpdateExportSettings}
           />
         )}

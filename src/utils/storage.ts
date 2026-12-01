@@ -1,6 +1,8 @@
 import {
   DEFAULT_EXPORT_SETTINGS,
   DEFAULT_FRAME_SETTINGS,
+  JPEG_QUALITY_MAX,
+  JPEG_QUALITY_MIN,
   PADDING_MAX,
   PADDING_MIN,
   STORAGE_KEY,
@@ -12,13 +14,24 @@ import type {
   FontFamily,
   FrameSettings,
   LayoutStyle,
+  MixedAspectRatio,
+  MixedBackground,
   OverlayPosition,
   SavedStudioSettings,
 } from '../types';
 
 const VALID_ASPECT_RATIOS: AspectRatio[] = ['3:4', '4:5', '1:1', '1.91:1', '9:16', 'original'];
-const VALID_LAYOUTS: LayoutStyle[] = ['classic', 'minimal', 'overlay'];
+const VALID_MIXED_ASPECT_RATIOS: MixedAspectRatio[] = [
+  'auto',
+  '4:5',
+  '3:4',
+  '1:1',
+  '1.91:1',
+  '9:16',
+];
+const VALID_LAYOUTS: LayoutStyle[] = ['classic', 'minimal', 'overlay', 'mixed'];
 const VALID_THEMES: ColorTheme[] = ['light', 'dark'];
+const VALID_MIXED_BACKGROUNDS: MixedBackground[] = ['black', 'white'];
 const VALID_OVERLAY_POSITIONS: OverlayPosition[] = [
   'bottom-left',
   'bottom-right',
@@ -80,6 +93,22 @@ export function sanitizeFrameSettings(partial?: Partial<FrameSettings> | null): 
       typeof partial.customSignature === 'string'
         ? partial.customSignature.slice(0, 60)
         : DEFAULT_FRAME_SETTINGS.customSignature,
+    frameShowExif:
+      typeof partial.frameShowExif === 'boolean'
+        ? partial.frameShowExif
+        : DEFAULT_FRAME_SETTINGS.frameShowExif,
+    mixedAspectRatio: VALID_MIXED_ASPECT_RATIOS.includes(
+      partial.mixedAspectRatio as MixedAspectRatio,
+    )
+      ? (partial.mixedAspectRatio as MixedAspectRatio)
+      : DEFAULT_FRAME_SETTINGS.mixedAspectRatio,
+    mixedBackground: VALID_MIXED_BACKGROUNDS.includes(partial.mixedBackground as MixedBackground)
+      ? (partial.mixedBackground as MixedBackground)
+      : DEFAULT_FRAME_SETTINGS.mixedBackground,
+    mixedShowExif:
+      typeof partial.mixedShowExif === 'boolean'
+        ? partial.mixedShowExif
+        : DEFAULT_FRAME_SETTINGS.mixedShowExif,
   };
 }
 
@@ -92,7 +121,7 @@ export function sanitizeExportSettings(partial?: Partial<ExportSettings> | null)
     targetWidth: partial.targetWidth === 1440 ? 1440 : 1080,
     jpegQuality:
       typeof partial.jpegQuality === 'number' && Number.isFinite(partial.jpegQuality)
-        ? Number(clamp(partial.jpegQuality, 0.7, 0.95).toFixed(2))
+        ? Number(clamp(partial.jpegQuality, JPEG_QUALITY_MIN, JPEG_QUALITY_MAX).toFixed(2))
         : DEFAULT_EXPORT_SETTINGS.jpegQuality,
     outputSharpen:
       typeof partial.outputSharpen === 'boolean'
