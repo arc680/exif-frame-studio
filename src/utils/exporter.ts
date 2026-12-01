@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
+import { JPEG_QUALITY_MAX, JPEG_QUALITY_MIN } from '../constants/defaults';
 import type { ExportSettings, PhotoItem } from '../types';
-import { renderFramedCanvas } from './canvasRenderer';
+import { calculateBatchAutoAspectRatio, renderFramedCanvas } from './canvasRenderer';
 import { decodeImageBitmap } from './fileLoader';
 
 export function stripExtension(fileName: string): string {
@@ -26,6 +27,7 @@ export function buildExportFilename(
 export async function renderPhotoToJpegBlob(
   photo: PhotoItem,
   exportSettings: ExportSettings,
+  batchAutoAspectRatio?: number,
 ): Promise<Blob> {
   const bitmap = await decodeImageBitmap(photo.sourceBlob);
   const offscreenCanvas = document.createElement('canvas');
@@ -34,7 +36,13 @@ export async function renderPhotoToJpegBlob(
     await renderFramedCanvas(offscreenCanvas, bitmap, photo.exif, photo.frameSettings, {
       targetWidth: exportSettings.targetWidth,
       outputSharpen: exportSettings.outputSharpen,
+      batchAutoAspectRatio,
     });
+
+    const quality = Math.min(
+      JPEG_QUALITY_MAX,
+      Math.max(JPEG_QUALITY_MIN, exportSettings.jpegQuality),
+    );
 
     const jpegBlob = await new Promise<Blob>((resolve, reject) => {
       offscreenCanvas.toBlob(
@@ -43,7 +51,7 @@ export async function renderPhotoToJpegBlob(
           else reject(new Error('JPEG書き出しに失敗しました'));
         },
         'image/jpeg',
-        exportSettings.jpegQuality,
+        quality,
       );
     });
 
@@ -73,8 +81,12 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
 export async function exportSinglePhoto(
   photo: PhotoItem,
   exportSettings: ExportSettings,
+  batchPhotos?: ReadonlyArray<PhotoItem>,
 ): Promise<void> {
-  const blob = await renderPhotoToJpegBlob(photo, exportSettings);
+  const batchAutoAspectRatio = calculateBatchAutoAspectRatio(
+    batchPhotos && batchPhotos.length > 0 ? batchPhotos : [photo],
+  );
+  const blob = await renderPhotoToJpegBlob(photo, exportSettings, batchAutoAspectRatio);
   const filename = buildExportFilename(photo.originalName);
   triggerBlobDownload(blob, filename);
 }
@@ -90,10 +102,11 @@ export async function exportAllAsZip(
   const zip = new JSZip();
   const total = photos.length;
   const usedNames = new Set<string>();
+  const batchAutoAspectRatio = calculateBatchAutoAspectRatio(photos);
 
   for (let i = 0; i < total; i++) {
     const photo = photos[i];
-    const blob = await renderPhotoToJpegBlob(photo, exportSettings);
+    const blob = await renderPhotoToJpegBlob(photo, exportSettings, batchAutoAspectRatio);
 
     let filename = buildExportFilename(photo.originalName, i, total);
     if (usedNames.has(filename)) {

@@ -1,5 +1,6 @@
 import { Download, FileArchive, Info, Loader2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { JPEG_QUALITY_MAX, JPEG_QUALITY_MIN } from '../../constants/defaults';
 import type { ExportSettings, PhotoItem, TargetWidth } from '../../types';
 import { calculateCanvasDimensions } from '../../utils/canvasRenderer';
 import { buildExportFilename, exportAllAsZip, exportSinglePhoto } from '../../utils/exporter';
@@ -8,10 +9,17 @@ interface ExportTabProps {
   photo: PhotoItem;
   photos: PhotoItem[];
   exportSettings: ExportSettings;
+  batchAutoAspectRatio: number;
   onChange: (patch: Partial<ExportSettings>) => void;
 }
 
-export function ExportTab({ photo, photos, exportSettings, onChange }: ExportTabProps) {
+export function ExportTab({
+  photo,
+  photos,
+  exportSettings,
+  batchAutoAspectRatio,
+  onChange,
+}: ExportTabProps) {
   const [isExportingSingle, setIsExportingSingle] = useState(false);
   const [zipProgress, setZipProgress] = useState<{ current: number; total: number } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -23,20 +31,46 @@ export function ExportTab({ photo, photos, exportSettings, onChange }: ExportTab
         photo.height,
         photo.frameSettings,
         exportSettings.targetWidth,
+        batchAutoAspectRatio,
       ),
-    [photo.width, photo.height, photo.frameSettings, exportSettings.targetWidth],
+    [
+      photo.width,
+      photo.height,
+      photo.frameSettings,
+      exportSettings.targetWidth,
+      batchAutoAspectRatio,
+    ],
   );
+
+  const isBatchSizeUniform = useMemo(() => {
+    if (photos.length <= 1) return false;
+    return photos.every((item) => {
+      const itemDims = calculateCanvasDimensions(
+        item.width,
+        item.height,
+        item.frameSettings,
+        exportSettings.targetWidth,
+        batchAutoAspectRatio,
+      );
+      return itemDims.width === dims.width && itemDims.height === dims.height;
+    });
+  }, [photos, dims.width, dims.height, exportSettings.targetWidth, batchAutoAspectRatio]);
 
   const singleFileName = useMemo(
     () => buildExportFilename(photo.originalName),
     [photo.originalName],
   );
 
+  const clampedJpegQuality = Math.min(
+    JPEG_QUALITY_MAX,
+    Math.max(JPEG_QUALITY_MIN, exportSettings.jpegQuality),
+  );
+
   const handleSingleExport = async () => {
     setExportError(null);
     setIsExportingSingle(true);
     try {
-      await exportSinglePhoto(photo, exportSettings);
+      await exportSinglePhoto(photo, exportSettings, photos);
     } catch (err) {
       console.error(err);
       setExportError('書き出し中にエラーが発生しました。');
@@ -100,17 +134,17 @@ export function ExportTab({ photo, photos, exportSettings, onChange }: ExportTab
       <section className="space-y-3 rounded-xl border border-zinc-800/90 bg-zinc-950/40 p-3">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-zinc-300">JPEG品質（sRGB）</span>
+            <span className="font-medium text-zinc-300">JPEG品質（sRGB / 85〜90%）</span>
             <span className="font-mono text-zinc-400">
-              {Math.round(exportSettings.jpegQuality * 100)}%
+              {Math.round(clampedJpegQuality * 100)}%
             </span>
           </div>
           <input
             type="range"
-            min={0.7}
-            max={0.95}
+            min={JPEG_QUALITY_MIN}
+            max={JPEG_QUALITY_MAX}
             step={0.01}
-            value={exportSettings.jpegQuality}
+            value={clampedJpegQuality}
             onChange={(e) => onChange({ jpegQuality: Number(e.target.value) })}
             className="studio-slider w-full"
           />
@@ -131,11 +165,19 @@ export function ExportTab({ photo, photos, exportSettings, onChange }: ExportTab
       </section>
 
       {/* 書き出し情報サマリー */}
-      <div className="flex items-center justify-between rounded-xl bg-zinc-950/60 px-3 py-2 text-xs text-zinc-400">
-        <span>出力サイズ（選択中）</span>
-        <span className="font-mono font-medium text-zinc-200">
-          {dims.width} × {dims.height} px
-        </span>
+      <div className="space-y-1 rounded-xl bg-zinc-950/60 px-3 py-2 text-xs text-zinc-400">
+        <div className="flex items-center justify-between">
+          <span>出力サイズ（選択中）</span>
+          <span className="font-mono font-medium text-zinc-200">
+            {dims.width} × {dims.height} px
+          </span>
+        </div>
+        {isBatchSizeUniform && (
+          <div className="flex items-center justify-between text-[10px] text-emerald-400/90">
+            <span>バッチ出力サイズ</span>
+            <span>全{photos.length}枚 同一サイズ統一</span>
+          </div>
+        )}
       </div>
 
       {exportError && (

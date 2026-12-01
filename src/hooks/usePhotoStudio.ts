@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExifData, ExportSettings, FrameSettings, PhotoItem } from '../types';
+import type { ExifData, ExportSettings, FrameSettings, LayoutStyle, PhotoItem } from '../types';
 import { expandInputFiles, loadPhotoItem } from '../utils/fileLoader';
 import { loadSavedSettings, saveSettings } from '../utils/storage';
 
@@ -25,6 +25,12 @@ export function usePhotoStudio() {
 
   const photosRef = useRef<PhotoItem[]>([]);
   photosRef.current = photos;
+
+  const lastFrameLayoutRef = useRef<Exclude<LayoutStyle, 'mixed'>>(
+    initialSaved.frameSettings.layout === 'mixed'
+      ? 'classic'
+      : initialSaved.frameSettings.layout,
+  );
 
   // アンマウント時に残存する Object URL をすべて解放
   useEffect(() => {
@@ -145,38 +151,93 @@ export function usePhotoStudio() {
 
   const updateSelectedFrameSettings = useCallback(
     (patch: Partial<FrameSettings>) => {
-      if (!selectedPhoto) {
-        setDefaultFrameSettings((prev) => ({ ...prev, ...patch }));
+      if (patch.layout && patch.layout !== 'mixed') {
+        lastFrameLayoutRef.current = patch.layout;
+      }
+
+      const normalizePatch = (base: FrameSettings): FrameSettings => {
+        const merged: FrameSettings = { ...base, ...patch };
+        if (patch.mixedShowExif === true || patch.frameShowExif === true) {
+          const hasAnyItem =
+            merged.showCameraLens ||
+            merged.showSettings ||
+            merged.showDate ||
+            merged.customSignature.trim().length > 0;
+          if (!hasAnyItem) {
+            merged.showCameraLens = true;
+            merged.showSettings = true;
+            merged.showDate = true;
+          }
+        }
+        return merged;
+      };
+
+      const baseSettings = selectedPhoto?.frameSettings ?? defaultFrameSettings;
+      const nextSettings = normalizePatch(baseSettings);
+      setDefaultFrameSettings(nextSettings);
+
+      // 「比率・枠」タブの設定は全画像に一括適用（Exifデータ・時差オフセットは保持）
+      setPhotos((prev) =>
+        prev.map((item) => ({
+          ...item,
+          frameSettings: { ...nextSettings },
+        })),
+      );
+    },
+    [selectedPhoto, defaultFrameSettings],
+  );
+
+  const switchLayoutMode = useCallback(
+    (mode: 'frame' | 'mixed') => {
+      const currentSettings = selectedPhoto?.frameSettings ?? defaultFrameSettings;
+
+      if (mode === 'mixed') {
+        if (currentSettings.layout !== 'mixed') {
+          lastFrameLayoutRef.current = currentSettings.layout;
+        }
+        const mixedAspectRatio = currentSettings.mixedAspectRatio ?? 'auto';
+        const mixedBackground = currentSettings.mixedBackground ?? 'black';
+        const mixedShowExif = currentSettings.mixedShowExif ?? false;
+
+        setDefaultFrameSettings((prev) => ({
+          ...prev,
+          layout: 'mixed',
+          mixedAspectRatio,
+          mixedBackground,
+          mixedShowExif,
+        }));
+        setPhotos((prev) =>
+          prev.map((item) => ({
+            ...item,
+            frameSettings: {
+              ...item.frameSettings,
+              layout: 'mixed',
+              mixedAspectRatio,
+              mixedBackground,
+              mixedShowExif,
+            },
+          })),
+        );
         return;
       }
 
-      const nextSettings: FrameSettings = {
-        ...selectedPhoto.frameSettings,
-        ...patch,
-      };
-
-      setDefaultFrameSettings(nextSettings);
+      const restoreLayout = lastFrameLayoutRef.current;
+      setDefaultFrameSettings((prev) => ({
+        ...prev,
+        layout: restoreLayout,
+      }));
       setPhotos((prev) =>
-        prev.map((item) =>
-          item.id === selectedPhoto.id ? { ...item, frameSettings: nextSettings } : item,
-        ),
+        prev.map((item) => ({
+          ...item,
+          frameSettings: {
+            ...item.frameSettings,
+            layout: restoreLayout,
+          },
+        })),
       );
     },
-    [selectedPhoto],
+    [selectedPhoto, defaultFrameSettings],
   );
-
-  const applyFrameSettingsToAll = useCallback(() => {
-    if (!selectedPhoto) return;
-    const template = { ...selectedPhoto.frameSettings };
-    setDefaultFrameSettings(template);
-    // Exif値・手動編集テキスト・時差オフセットは一切上書きせず、フレーム設定のみ適用
-    setPhotos((prev) =>
-      prev.map((item) => ({
-        ...item,
-        frameSettings: { ...template },
-      })),
-    );
-  }, [selectedPhoto]);
 
   const updateSelectedExif = useCallback(
     (patch: Partial<ExifData>) => {
@@ -225,8 +286,8 @@ export function usePhotoStudio() {
     removePhoto,
     clearAllPhotos,
     movePhoto,
+    switchLayoutMode,
     updateSelectedFrameSettings,
-    applyFrameSettingsToAll,
     updateSelectedExif,
     applyTimezoneOffsetToAll,
     updateExportSettings,

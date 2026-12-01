@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { PREVIEW_MAX_EDGE } from '../constants/defaults';
 import type { FrameSettings, PhotoItem } from '../types';
+import { getSrgb2DContext } from './canvasRenderer';
 import { extractExifData } from './exif';
 
 const STANDARD_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
@@ -109,7 +110,7 @@ export async function decodeImageBitmap(blob: Blob): Promise<ImageBitmap> {
 
 /**
  * ブラウザが直接デコードできない HEIC/HEIF ファイルのみ、
- * 動的インポートした heic2any で JPEG Blob へデコードする。
+ * 動的インポートした heic2any で中間JPEGを挟まずロスレス PNG Blob へデコードする（2回圧縮防止）。
  */
 export async function ensureDecodableImageBlob(
   blob: Blob,
@@ -132,8 +133,7 @@ export async function ensureDecodableImageBlob(
   const heic2any = heic2anyModule.default;
   const converted = await heic2any({
     blob,
-    toType: 'image/jpeg',
-    quality: 0.95,
+    toType: 'image/png',
   });
 
   return Array.isArray(converted) ? converted[0] : converted;
@@ -155,7 +155,7 @@ async function createLightweightPreviewUrl(
   canvas.height = targetH;
 
   try {
-    const ctx = canvas.getContext('2d');
+    const ctx = getSrgb2DContext(canvas);
     if (!ctx) {
       throw new Error('プレビュー用Canvasの初期化に失敗しました');
     }

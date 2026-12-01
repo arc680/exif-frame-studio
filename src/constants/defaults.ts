@@ -3,12 +3,25 @@ import type {
   ExportSettings,
   FontFamily,
   FrameSettings,
+  MixedAspectRatio,
+  MixedBackground,
   OverlayPosition,
 } from '../types';
 
 export const PADDING_MIN = 5;
 export const PADDING_MAX = 10;
 export const PREVIEW_MAX_EDGE = 1800;
+
+export const JPEG_QUALITY_MIN = 0.85;
+export const JPEG_QUALITY_MAX = 0.90;
+
+/** 擬似Mixedモード自動最適化の縦長上限（4:5 = 1080 × 1350 px） */
+export const MIXED_AUTO_MIN_RATIO = 4 / 5;
+
+export const MIXED_BACKGROUND_HEX: Record<MixedBackground, string> = {
+  black: '#000000',
+  white: '#FFFFFF',
+};
 
 export const TIMEZONE_OFFSET_MIN_MINUTES = -26 * 60;
 export const TIMEZONE_OFFSET_MAX_MINUTES = 26 * 60;
@@ -30,6 +43,10 @@ export const DEFAULT_FRAME_SETTINGS: FrameSettings = {
   showDate: true,
   showTime: false,
   customSignature: '',
+  frameShowExif: true,
+  mixedAspectRatio: 'auto',
+  mixedBackground: 'black',
+  mixedShowExif: false,
 };
 
 export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
@@ -52,6 +69,22 @@ export const ASPECT_RATIO_OPTIONS: AspectRatioOption[] = [
   { value: '1.91:1', label: '1.91:1', subLabel: '横長フィード', ratio: 1.91 },
   { value: '9:16', label: '9:16', subLabel: 'ストーリーズ', ratio: 9 / 16 },
   { value: 'original', label: 'Original', subLabel: '元画像比率', ratio: null },
+];
+
+export interface MixedAspectRatioOption {
+  value: MixedAspectRatio;
+  label: string;
+  subLabel: string;
+  ratio: number | null;
+}
+
+export const MIXED_ASPECT_RATIO_OPTIONS: MixedAspectRatioOption[] = [
+  { value: 'auto', label: '自動最適化', subLabel: '推奨・余白最小', ratio: null },
+  { value: '4:5', label: '4:5', subLabel: '上限・汎用縦長', ratio: 4 / 5 },
+  { value: '3:4', label: '3:4', subLabel: '新グリッド一致', ratio: 3 / 4 },
+  { value: '1:1', label: '1:1', subLabel: '正方形', ratio: 1 },
+  { value: '1.91:1', label: '1.91:1', subLabel: '横長フィード', ratio: 1.91 },
+  { value: '9:16', label: '9:16', subLabel: 'ストーリーズ', ratio: 9 / 16 },
 ];
 
 export const FONT_STACKS: Record<FontFamily, string> = {
