@@ -29,6 +29,48 @@ export interface ImagePlacementRect {
   height: number;
 }
 
+export interface PreviewDisplaySize {
+  width: number;
+  height: number;
+}
+
+/**
+ * コンテナの現在サイズに収まるようにキャンバスのアスペクト比を維持した表示サイズを算出する。
+ */
+export function calculatePreviewDisplaySize(
+  containerWidth: number,
+  containerHeight: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): PreviewDisplaySize | null {
+  if (
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(containerHeight) ||
+    !Number.isFinite(canvasWidth) ||
+    !Number.isFinite(canvasHeight) ||
+    containerWidth <= 0 ||
+    containerHeight <= 0 ||
+    canvasWidth <= 0 ||
+    canvasHeight <= 0
+  ) {
+    return null;
+  }
+
+  const ratio = canvasWidth / canvasHeight;
+  let width = containerWidth;
+  let height = containerWidth / ratio;
+
+  if (height > containerHeight) {
+    height = containerHeight;
+    width = containerHeight * ratio;
+  }
+
+  return {
+    width: Math.max(1, Math.floor(width)),
+    height: Math.max(1, Math.floor(height)),
+  };
+}
+
 const MAX_CANVAS_HEIGHT = 4096;
 
 /**
