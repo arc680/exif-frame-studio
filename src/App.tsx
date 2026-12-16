@@ -76,9 +76,9 @@ export function App() {
 
       {/* メイン領域 */}
       {selectedPhoto ? (
-        <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex-row">
           {/* 左/上部：プレビュー + サムネイルストリップ */}
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <PreviewCanvas photo={selectedPhoto} exportSettings={exportSettings} />
             <ThumbnailStrip
               photos={photos}

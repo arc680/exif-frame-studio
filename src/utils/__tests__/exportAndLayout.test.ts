@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FRAME_SETTINGS, PADDING_MAX, PADDING_MIN } from '../../constants/defaults';
 import type { FrameSettings } from '../../types';
-import { calculateCanvasDimensions, getEffectiveAspectRatio } from '../canvasRenderer';
+import {
+  calculateCanvasDimensions,
+  calculatePreviewDisplaySize,
+  getEffectiveAspectRatio,
+} from '../canvasRenderer';
 import { buildExportFilename, stripExtension } from '../exporter';
 
 describe('canvas dimensions and export filenames', () => {
@@ -70,5 +74,31 @@ describe('canvas dimensions and export filenames', () => {
     expect(buildExportFilename('DSC_0012.JPG')).toBe('DSC_0012_ig.jpg');
     expect(buildExportFilename('DSC_0012.JPG', 0, 5)).toBe('01_DSC_0012_ig.jpg');
     expect(buildExportFilename('DSC_0012.JPG', 9, 12)).toBe('10_DSC_0012_ig.jpg');
+  });
+
+  it('calculates preview display size fitting container while preserving aspect ratio', () => {
+    // 幅制約ケース（横幅がボトルネック）
+    expect(calculatePreviewDisplaySize(400, 800, 1080, 1350)).toEqual({
+      width: 400,
+      height: 500,
+    });
+
+    // 高さ制約ケース（高さがボトルネック）
+    expect(calculatePreviewDisplaySize(1000, 500, 1080, 1350)).toEqual({
+      width: 400,
+      height: 500,
+    });
+
+    // 横長比率 1.91:1（1080 x 565）
+    expect(calculatePreviewDisplaySize(600, 500, 1080, 565)).toEqual({
+      width: 600,
+      height: 313,
+    });
+
+    // 0・負値・非有限値は null を返す
+    expect(calculatePreviewDisplaySize(0, 500, 1080, 1350)).toBeNull();
+    expect(calculatePreviewDisplaySize(500, -10, 1080, 1350)).toBeNull();
+    expect(calculatePreviewDisplaySize(500, 500, 0, 1350)).toBeNull();
+    expect(calculatePreviewDisplaySize(Number.NaN, 500, 1080, 1350)).toBeNull();
   });
 });

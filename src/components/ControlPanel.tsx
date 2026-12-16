@@ -37,7 +37,7 @@ export function ControlPanel({
   const [activeTab, setActiveTab] = useState<TabKey>('frame');
 
   return (
-    <aside className="flex h-[46dvh] shrink-0 flex-col border-t border-zinc-800 bg-zinc-900/95 lg:h-full lg:w-[400px] lg:border-t-0 lg:border-l">
+    <aside className="flex h-[46dvh] w-full shrink-0 flex-col border-t border-zinc-800 bg-zinc-900/95 lg:h-full lg:w-[400px] lg:flex-none lg:border-t-0 lg:border-l">
       {/* タブナビゲーション */}
       <nav className="grid shrink-0 grid-cols-3 border-b border-zinc-800 bg-zinc-950/60 p-1">
         {TABS.map(({ key, label, icon: Icon }) => {

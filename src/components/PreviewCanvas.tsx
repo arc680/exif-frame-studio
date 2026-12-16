@@ -1,7 +1,11 @@
 import { Grid3X3 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportSettings, PhotoItem } from '../types';
-import { calculateCanvasDimensions, renderFramedCanvas } from '../utils/canvasRenderer';
+import {
+  calculateCanvasDimensions,
+  calculatePreviewDisplaySize,
+  renderFramedCanvas,
+} from '../utils/canvasRenderer';
 
 interface PreviewCanvasProps {
   photo: PhotoItem;
@@ -10,9 +14,37 @@ interface PreviewCanvasProps {
 
 export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [isRendering, setIsRendering] = useState(false);
   const [fontsVersion, setFontsVersion] = useState(0);
   const [showGridGuide, setShowGridGuide] = useState(false);
+
+  // コンテナのサイズ変化を追従してプレビュー表示サイズを再計算する
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      const width = Math.floor(rect.width);
+      const height = Math.floor(rect.height);
+      setContainerSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
+    };
+
+    updateSize();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateSize);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
 
   // Google Fonts のロード完了時に再描画をトリガーする
   useEffect(() => {
@@ -36,6 +68,28 @@ export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
         exportSettings.targetWidth,
       ),
     [photo.width, photo.height, photo.frameSettings, exportSettings.targetWidth],
+  );
+
+  const previewDims = useMemo(
+    () =>
+      calculateCanvasDimensions(
+        photo.width,
+        photo.height,
+        photo.frameSettings,
+        1080,
+      ),
+    [photo.width, photo.height, photo.frameSettings],
+  );
+
+  const displaySize = useMemo(
+    () =>
+      calculatePreviewDisplaySize(
+        containerSize.width,
+        containerSize.height,
+        previewDims.width,
+        previewDims.height,
+      ),
+    [containerSize.width, containerSize.height, previewDims.width, previewDims.height],
   );
 
   const isFourByFive =
@@ -93,12 +147,19 @@ export function PreviewCanvas({ photo, exportSettings }: PreviewCanvasProps) {
         : exportDims.effectiveRatio;
 
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950 p-3 sm:p-5">
-      <div className="relative flex h-full w-full items-center justify-center">
-        <canvas
-          ref={canvasRef}
-          className="max-h-full max-w-full rounded-sm object-contain shadow-2xl ring-1 ring-white/10"
-        />
+    <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950 p-3 pb-10 sm:p-5 sm:pb-11">
+      <div ref={containerRef} className="relative h-full w-full min-h-0 min-w-0">
+        <div className="absolute inset-0 flex items-center justify-center">
+          <canvas
+            ref={canvasRef}
+            style={
+              displaySize
+                ? { width: `${displaySize.width}px`, height: `${displaySize.height}px` }
+                : undefined
+            }
+            className="max-h-full max-w-full rounded-sm object-contain shadow-2xl ring-1 ring-white/10"
+          />
+        </div>
       </div>
 
       {/* 出力サイズ・比率バッジ */}
