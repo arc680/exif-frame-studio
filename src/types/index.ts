@@ -1,8 +1,14 @@
 export type AspectRatio = '3:4' | '4:5' | '1:1' | '1.91:1' | '9:16' | 'original';
 
-export type LayoutStyle = 'classic' | 'minimal' | 'overlay';
+export type MixedAspectRatio = 'auto' | '4:5' | '3:4' | '1:1' | '1.91:1' | '9:16';
+
+export type EffectiveAspectRatio = AspectRatio | 'auto';
+
+export type LayoutStyle = 'classic' | 'minimal' | 'overlay' | 'mixed';
 
 export type ColorTheme = 'light' | 'dark';
+
+export type MixedBackground = 'black' | 'white';
 
 export type OverlayPosition = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
 
@@ -40,6 +46,10 @@ export interface FrameSettings {
   showDate: boolean;
   showTime: boolean;
   customSignature: string;
+  frameShowExif: boolean;
+  mixedAspectRatio: MixedAspectRatio;
+  mixedBackground: MixedBackground;
+  mixedShowExif: boolean;
 }
 
 export interface ExportSettings {

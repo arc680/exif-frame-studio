@@ -1,27 +1,60 @@
-# agent-workflow-template
+# Exif Frame Studio
 
-複数 AI エージェントで開発するための、リポジトリ雛形。
+写真の Exif 情報（カメラ・レンズ・撮影設定・撮影日時）をレイアウトしたフレーム付き画像や、アスペクト比を揃えた SNS 投稿用画像をブラウザ上で作成・一括書き出しできる Web アプリケーションです。
 
-考え方の要点は `AGENTS.md` に集約してある:
+画像処理・Exif 読み取り・HEIC 変換・ZIP 生成はすべてブラウザ内（クライアントサイド）で完結し、写真が外部サーバーへアップロードされることはありません。
 
-- 状態の中心は GitHub（Issue / ブランチ / PR）。入口はスマホでも自宅マシンでもクラウドでもよい
-- 仕様策定 → ブラッシュアップ → 実装 → クロスレビュー → 検収・マージ を、別々のエージェントが担当する（人間の複数人チームと同じ構成）
-- 認証は分離し、連携は GitHub など双方が公式サポートする経路だけを使う
+## 主な機能
 
-## 使い方
+- **多様な入力フォーマット**: JPEG / PNG / WebP / HEIC・HEIF の読み込みに対応。複数ファイルや画像入り ZIP ファイルのドラッグ＆ドロップにも対応しています。
+- **Exif 自動抽出と編集**: カメラ名・レンズ名・焦点距離（35mm 換算含む）・F値・シャッタースピード・ISO・撮影日時を自動取得。各項目は手動で上書きでき、撮影地に応じた非破壊タイムゾーン補正（-26h 〜 +26h、全写真への一括適用）も行えます。
+- **2つのレイアウトモード**:
+  - **額縁モード**: `Classic`（下部広め枠）/ `Minimal`（均等枠）/ `Overlay`（端オーバーレイ）の 3 スタイル、Light / Dark テーマ、余白幅（5〜10%）、ドロップシャドウ、フォント（サンセリフ / セリフ / 等幅 Mono）、カスタム署名、各種アスペクト比（`4:5`, `3:4`, `1:1`, `1.91:1`, `9:16`, `Original`）を設定可能。
+  - **擬似Mixedモード**: 縦横比の異なる複数写真を同じキャンバス比率に収める枠なし混在風レイアウト（自動最適化 / 固定比率、黒 / 白背景、Exif 印字 ON/OFF）。
+- **高画質リサイズ＆一括書き出し**: 出力横幅（1080px / 1440px）、JPEG 品質（0.85〜0.90）、出力シャープネスを指定して、単体 JPEG ダウンロードまたは全写真の ZIP 一括書き出しが可能です。
+- **設定の保存**: フレーム設定・書き出し設定はブラウザの `localStorage` に自動保存されます。
 
-1. GitHub でこのリポジトリをテンプレートとして有効化し（Settings → Template repository）、新プロジェクトは「Use this template」で作る
-2. 新リポジトリの `PROJECT.md` に、そのプロジェクト固有の内容（目的・構成・データの置き場・設置先）を書く
-3. 作業は Issue 起票から始める。仕様は `templates/SPEC.md`、受け渡しは `templates/HANDOFF.md`、レビュー観点は `templates/REVIEW.md` の形を使う
+## 技術スタック
 
-## ファイル構成
+- **フロントエンド**: React 18, TypeScript, Vite 6, Tailwind CSS v4
+- **画像・Exif・アーカイブ処理**: `exifr`, `heic2any`, `jszip`, `lucide-react`
+- **テスト**: Vitest, Testing Library, jsdom
+- **デプロイ**: GitHub Actions による GitHub Pages 自動デプロイ（`.github/workflows/deploy-pages.yml`）
 
-| ファイル | 役割 |
-|---|---|
-| `AGENTS.md` | 共通ルールの正本（全エージェントが読む） |
-| `CLAUDE.md` / `GEMINI.md` | 各ツールへの橋渡し（`@AGENTS.md` の取り込みのみ） |
-| `.gemini/settings.json` | Gemini CLI にも `AGENTS.md` を読ませる設定 |
-| `PROJECT.md` | プロジェクト固有情報の置き場（雛形） |
-| `docs/WORKFLOW.md` | 場所を移りながら進める運用の詳細 |
-| `templates/` | 仕様・レビュー・受け渡しの雛形 |
-| `.github/` | Issue / PR テンプレート |
+## 開発セットアップ
+
+Node.js 22 以上を推奨します。
+
+```bash
+# 依存パッケージのインストール
+npm ci
+
+# 開発サーバーの起動
+npm run dev
+```
+
+### その他のコマンド
+
+```bash
+# テストの実行
+npm test
+
+# 型チェックと本番ビルド
+npm run build
+
+# ビルド結果のローカルプレビュー
+npm run preview
+```
+
+## ディレクトリ構成
+
+```text
+src/
+├── components/        # UI コンポーネント（DropZone, PreviewCanvas, ControlPanel, タブ群など）
+├── constants/         # デフォルト設定・選択肢定義
+├── hooks/             # スタジオ状態管理フック（usePhotoStudio）
+├── types/             # TypeScript 型定義
+└── utils/             # Exif 解析、Canvas 描画、HEIC/ZIP 読み込み、書き出し、ストレージ
+```
+
+開発プロセスの共通ルールは `AGENTS.md`、プロジェクト固有情報は `PROJECT.md` を参照してください。

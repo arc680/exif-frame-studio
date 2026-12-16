@@ -92,14 +92,14 @@ export function ThumbnailStrip({
   useEffect(() => {
     if (!selectedId) return;
     const target = itemRefs.current.get(selectedId);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [selectedId, photos]);
 
   const scrollByDirection = (direction: 'left' | 'right') => {
     const el = scrollContainerRef.current;
     if (!el) return;
     const step = Math.max(180, Math.floor(el.clientWidth * 0.6));
-    el.scrollBy({
+    el.scrollBy?.({
       left: direction === 'left' ? -step : step,
       behavior: 'smooth',
     });
